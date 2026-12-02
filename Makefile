@@ -21,3 +21,13 @@ test-diff-review:
 	  -L $(DIFF_REVIEW_DIR) -L . \
 	  -l test/treemacs-magit-diff-review-test.el \
 	  -f ert-run-tests-batch-and-exit
+
+.PHONY: test-markdown-tty
+test-markdown-tty:
+	EMACS="$(EMACS)" STRAIGHT_BUILD="$(STRAIGHT_BUILD)" DIFF_REVIEW_DIR="$(DIFF_REVIEW_DIR)" \
+	python3 test/run-markdown-tty.py
+
+.PHONY: bench-markdown-tty
+bench-markdown-tty:
+	EMACS="$(EMACS)" STRAIGHT_BUILD="$(STRAIGHT_BUILD)" DIFF_REVIEW_DIR="$(DIFF_REVIEW_DIR)" \
+	python3 test/run-markdown-tty.py --bench

@@ -332,6 +332,8 @@ Install diff-review with its `diff-review-open-file` API, then set:
 ```
 
 File diff actions open a native diff-review session beside the existing tree.
+Files show line numbers during the review. When a file leaves the review,
+Treeview turns off any line numbers it enabled for that file.
 The file header starts with clickable **Previous**, **Next**, **Difftastic**,
 and **Hide removed** or **Show removed** buttons. At the end of a file, **Next**
 opens the first hunk of the next file down in Treeview. At the first hunk,
@@ -350,8 +352,23 @@ diff-review's historical worktree/revision selection applies and can be
 read-only. Existing unsaved edits are not overwritten.
 
 Review navigation follows the current file in the tree without moving keyboard
-focus. Added lines use independent `+` margin markers instead of background
+focus. While a Treeview diff-review is visible in the current frame, visiting
+another changed file in the same comparison via `find-file`, buffer switching,
+or LSP/xref jumps (such as `lsp-ui-peek-*`) attaches that file buffer to the
+active review while preserving point, column, window scroll position, narrowing,
+and window selection. Files outside the active comparison or repository,
+unsaved buffers, and mismatched worktree copies remain ordinary visits. Set
+`treemacs-magit-diff-review-auto-attach` to `nil` to require explicit tree
+visits instead:
+
+```elisp
+(setq treemacs-magit-diff-review-auto-attach nil)
+```
+
+Added lines use independent `+` margin markers instead of background
 tint; these markers come from the review comparison and do not require git-gutter.
+When Markdown Modern joins several added source lines on one screen row,
+that row shows a single `+`.
 
 Quitting the tree with `q` also ends its diff-review sessions. Review overlays
 and disposable revision buffers are removed; normal file buffers and unsaved

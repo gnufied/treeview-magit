@@ -400,16 +400,18 @@ With ADOPT, offer explicit adoption after a suspended buffer is saved/reverted."
         (setf (nth 2 entry) new)))))
 
 (defun treemacs-magit--review-other-marker-width (position)
-  "Measure other packages' left-margin strings on the line at POSITION."
+  "Measure left-margin cells to reserve beside a review comment at POSITION."
   (let ((width 0))
     (dolist (overlay (overlays-in position (min (1+ position) (point-max))))
       (unless (overlay-get overlay 'treemacs-magit-review)
-        (let ((string (overlay-get overlay 'before-string)))
-          (when (and (stringp string) (> (length string) 0))
-            (let ((display (get-text-property 0 'display string)))
-              (when (and (equal (car-safe display) '(margin left-margin))
-                         (stringp (cadr display)))
-                (cl-incf width (string-width (cadr display)))))))))
+        (if-let* ((reserved (overlay-get overlay 'treemacs-magit--reserved-marker-width)))
+            (cl-incf width reserved)
+          (when-let* ((string (overlay-get overlay 'before-string))
+                      ((and (stringp string) (> (length string) 0)))
+                      (display (get-text-property 0 'display string))
+                      ((equal (car-safe display) '(margin left-margin)))
+                      ((stringp (cadr display))))
+            (cl-incf width (string-width (cadr display)))))))
     width))
 
 (defun treemacs-magit--review-render (snapshot)

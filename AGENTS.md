@@ -62,6 +62,13 @@ package should normally be made here.
 - Keep the installation examples compatible with the package recipe documented
   in `README.md`; do not introduce package.el-specific installation machinery.
 
+## Starting new work
+
+- When asked to design or create a plan make sure to create a plan/design using template in docs/plans/template.md file
+- When asked to implement a plan follow the plan from docs/plans/ directory and update implementation checklist.
+- When asked to review an implementation against a plan add review comments under "Review checklist" section of plan 
+- WHen asked to fix review comments make sure to update the "Review checklist" section of plan with fixes made. 
+
 ## Validation
 
 Use the smallest check that covers the change. At minimum, load or byte-compile
