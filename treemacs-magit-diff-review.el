@@ -1593,8 +1593,12 @@ from `post-command-hook'."
                      (magit-rev-verify (concat head "^")))
                  (and (magit-rev-verify "HEAD") "HEAD")))
          (comparison (pcase status
-                       ('committed "range") ('staged "staged")
-                       ('unstaged "unstaged") (_ "worktree")))
+                       ('committed "range")
+                       ('staged "staged")
+                       ((or 'unstaged
+                            (and 'untracked (guard (treemacs-magit--unstaged-only-p))))
+                        "unstaged")
+                       (_ "worktree")))
          (branch (or (magit-get-current-branch) (magit-rev-verify "HEAD") "unborn")))
     (unless base
       (setq base (string-trim

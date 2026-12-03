@@ -319,10 +319,10 @@ before running FUNCTION."
      ((and (not (eq x ?\s)) (not (eq y ?\s))) 'both)
      (t 'changed))))
 
-(defun treemacs-magit--untracked-directory-files (directory)
-  "Return untracked files under DIRECTORY."
+(defun treemacs-magit--untracked-files (&optional directory)
+  "Return untracked files in the repository, optionally under DIRECTORY."
   (magit-git-items "ls-files" "-z" "--others" "--exclude-standard"
-                   "--" (file-name-as-directory directory)))
+                   "--" (and directory (file-name-as-directory directory))))
 
 (defun treemacs-magit--insert-file (root file status &optional collapsed)
   "Insert FILE with STATUS below ROOT, creating directory nodes as needed.
@@ -412,7 +412,8 @@ depth, so each fold makes room for the levels below it."
       (treemacs-magit--fold-node child (1+ depth)))))
 
 (defun treemacs-magit--dirty-root (repository &optional unstaged-only)
-  "Build a dirty tree for REPOSITORY, limited to unstaged diffs if UNSTAGED-ONLY."
+  "Build a dirty tree for REPOSITORY.
+If UNSTAGED-ONLY is non-nil, show unstaged changes and untracked files."
   (let ((root (treemacs-magit-node-create
                :name (concat (file-name-nondirectory
                               (directory-file-name repository))
@@ -423,17 +424,20 @@ depth, so each fold makes room for the levels below it."
                :repository repository)))
     (let ((default-directory repository))
       (if unstaged-only
-          ;; Match Magit's treatment of intent-to-add entries.
-          (dolist (file (magit-git-items "diff" "-z" "--name-only"
-                                         "--ita-visible-in-index" "--"))
-            (treemacs-magit--insert-file root file 'unstaged))
+          (progn
+            ;; Match Magit's treatment of intent-to-add entries.
+            (dolist (file (magit-git-items "diff" "-z" "--name-only"
+                                           "--ita-visible-in-index" "--"))
+              (treemacs-magit--insert-file root file 'unstaged))
+            (dolist (file (treemacs-magit--untracked-files))
+              (treemacs-magit--insert-file root file 'untracked)))
         (dolist (status (magit-file-status))
           (let* ((file (car status))
                  (kind (treemacs-magit--status-kind status))
                  (path (expand-file-name file repository)))
             (if (and (eq kind 'untracked)
                      (file-directory-p path))
-                (let ((files (treemacs-magit--untracked-directory-files file)))
+                (let ((files (treemacs-magit--untracked-files file)))
                   (if files
                       (dolist (untracked-file files)
                         (treemacs-magit--insert-file
@@ -962,7 +966,7 @@ events when the terminal reports them to Emacs."
 (defun treemacs-magit (&optional unstaged-only)
   "Display changed files from Magit in a Treemacs side buffer.
 With a prefix argument UNSTAGED-ONLY, compare the worktree against
-the index, as in `magit-diff-unstaged'."
+the index, as in `magit-diff-unstaged', and show untracked files as additions."
   (interactive "P")
   (let* ((context (treemacs-magit--current-context))
          (repository (car context))
