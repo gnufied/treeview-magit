@@ -411,29 +411,35 @@ depth, so each fold makes room for the levels below it."
     (dolist (child (treemacs-magit-node-children node))
       (treemacs-magit--fold-node child (1+ depth)))))
 
-(defun treemacs-magit--dirty-root (repository)
-  "Build a tree of all dirty files in REPOSITORY."
+(defun treemacs-magit--dirty-root (repository &optional unstaged-only)
+  "Build a dirty tree for REPOSITORY, limited to unstaged diffs if UNSTAGED-ONLY."
   (let ((root (treemacs-magit-node-create
-               :name (file-name-nondirectory
-                      (directory-file-name repository))
+               :name (concat (file-name-nondirectory
+                              (directory-file-name repository))
+                             (and unstaged-only " (unstaged)"))
                :key repository
                :path repository
                :root t
                :repository repository)))
     (let ((default-directory repository))
-      (dolist (status (magit-file-status))
-        (let* ((file (car status))
-               (kind (treemacs-magit--status-kind status))
-               (path (expand-file-name file repository)))
-          (if (and (eq kind 'untracked)
-                   (file-directory-p path))
-              (let ((files (treemacs-magit--untracked-directory-files file)))
-                (if files
-                    (dolist (untracked-file files)
-                      (treemacs-magit--insert-file
-                       root untracked-file 'untracked))
-                  (treemacs-magit--insert-file root file kind)))
-            (treemacs-magit--insert-file root file kind)))))
+      (if unstaged-only
+          ;; Match Magit's treatment of intent-to-add entries.
+          (dolist (file (magit-git-items "diff" "-z" "--name-only"
+                                         "--ita-visible-in-index" "--"))
+            (treemacs-magit--insert-file root file 'unstaged))
+        (dolist (status (magit-file-status))
+          (let* ((file (car status))
+                 (kind (treemacs-magit--status-kind status))
+                 (path (expand-file-name file repository)))
+            (if (and (eq kind 'untracked)
+                     (file-directory-p path))
+                (let ((files (treemacs-magit--untracked-directory-files file)))
+                  (if files
+                      (dolist (untracked-file files)
+                        (treemacs-magit--insert-file
+                         root untracked-file 'untracked))
+                    (treemacs-magit--insert-file root file kind)))
+              (treemacs-magit--insert-file root file kind))))))
     (treemacs-magit--fold-node root 0)
     root))
 
@@ -538,7 +544,8 @@ branches."
              (revision
               (treemacs-magit--commit-root repository revision))
              (t
-              (treemacs-magit--dirty-root repository)))))
+              (treemacs-magit--dirty-root
+               repository (plist-get context :unstaged-only))))))
       (setq-local treemacs-magit--rendered-root root)
       (list root))))
 
@@ -546,6 +553,10 @@ branches."
   "Return children for ITEM, refreshing the dirty root when it is expanded."
   (ignore btn)
   (treemacs-magit-node-children item))
+
+(defun treemacs-magit--unstaged-only-p ()
+  "Return non-nil when the current tree displays only unstaged diffs."
+  (plist-get (cdr (assq (current-buffer) treemacs-magit--contexts)) :unstaged-only))
 
 (defun treemacs-magit--node-face (node)
   "Return the face for NODE."
@@ -637,6 +648,8 @@ window immediately beside the tree."
            ((treemacs-magit-node-revision data)
             (treemacs-magit--run-in-target
              #'magit-show-commit (treemacs-magit-node-revision data)))
+           ((treemacs-magit--unstaged-only-p)
+            (treemacs-magit--run-in-target #'magit-diff-unstaged))
            (t
             (treemacs-magit--run-in-target
              #'magit-status-setup-buffer
@@ -658,7 +671,10 @@ window immediately beside the tree."
 
 (defun treemacs-magit--visit-diff (data root file status)
   "Display the diff for DATA with ROOT, FILE, and STATUS."
-  (if (eq treemacs-magit-file-display 'diff-review)
+  (if (and (eq treemacs-magit-file-display 'diff-review)
+           ;; diff-review snapshots the index with `git write-tree'.
+           (not (and (treemacs-magit--unstaged-only-p)
+                     (magit-anything-unmerged-p))))
       (treemacs-magit-diff-review data root file status)
     (pcase status
       ('committed
@@ -725,6 +741,12 @@ window immediately beside the tree."
       (treemacs-magit--visit-diff data root file status)
       (when (treemacs-magit--has-separate-file-target-p)
         (treemacs-magit--visit-file-node data root file status)))))
+
+(defun treemacs-magit--display-empty-unstaged ()
+  "Replace the previous diff with the empty unstaged diff."
+  (let ((default-directory treemacs-magit--repository))
+    (treemacs-magit--run-in-target #'magit-diff-unstaged))
+  (message "No unstaged changes found"))
 
 ;; The commit is stored on the root node.  Find it through the node's
 ;; Treemacs parent chain.
@@ -902,7 +924,11 @@ events when the terminal reports them to Emacs."
     (setq-local window-size-fixed 'width)
     (set-window-parameter (selected-window) 'no-delete-other-windows nil)
     (treemacs-magit--bind-buffer-keys)
-    (treemacs-goto-extension-node path)))
+    (unless (treemacs-goto-extension-node path)
+      (when (treemacs-magit--unstaged-only-p)
+        (if (treemacs-magit-node-children treemacs-magit--rendered-root)
+            (treemacs-magit--display-initial-file)
+          (treemacs-magit--display-empty-unstaged))))))
 
 ;; Always request Treemacs's text fallbacks so this tree never renders images.
 (treemacs-define-expandable-node-type treemacs-magit-node
@@ -933,12 +959,14 @@ events when the terminal reports them to Emacs."
   )
 
 ;;;###autoload
-(defun treemacs-magit ()
-  "Display changed files from Magit in a Treemacs side buffer."
-  (interactive)
+(defun treemacs-magit (&optional unstaged-only)
+  "Display changed files from Magit in a Treemacs side buffer.
+With a prefix argument UNSTAGED-ONLY, compare the worktree against
+the index, as in `magit-diff-unstaged'."
+  (interactive "P")
   (let* ((context (treemacs-magit--current-context))
          (repository (car context))
-         (revision (cdr context)))
+         (revision (unless unstaged-only (cdr context))))
     (unless repository
       (user-error "The current buffer is not in a Git repository"))
     (let ((buffer (get-buffer-create treemacs-magit--buffer-name)))
@@ -950,7 +978,8 @@ events when the terminal reports them to Emacs."
                   treemacs-magit--range-label nil)
       (setq treemacs-magit--contexts
             (cons (cons buffer (list :repository repository
-                                     :revision revision))
+                                     :revision revision
+                                     :unstaged-only unstaged-only))
                   (assq-delete-all buffer treemacs-magit--contexts)))
       (treemacs-initialize treemacs-magit-root
         :with-expand-depth t)
@@ -969,7 +998,9 @@ events when the terminal reports them to Emacs."
                                         :node treemacs-magit--rendered-root))
                     (path (treemacs-button-get position :path)))
           (treemacs-goto-extension-node path))
-        (message "No changes found")))))
+        (if unstaged-only
+            (treemacs-magit--display-empty-unstaged)
+          (message "No changes found"))))))
 
 (defun treemacs-magit--process-string (program &rest arguments)
   "Run PROGRAM with ARGUMENTS and return its trimmed output.

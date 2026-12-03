@@ -68,6 +68,8 @@ revision buffers, decorations, and review ownership are cleaned up."
           (treemacs-magit--review-reset-visit-state tree))))))
 
 (advice-add 'treemacs-magit--cleanup-buffer :before #'treemacs-magit--review-close)
+(advice-add 'treemacs-magit--display-empty-unstaged :before
+            #'treemacs-magit--review-close)
 
 (defun treemacs-magit--review-before-tree-display (buffer)
   "End BUFFER's previous reviews before rebuilding the tree.
