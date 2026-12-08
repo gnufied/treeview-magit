@@ -12,7 +12,7 @@
          (default-directory directory)
          (treemacs-magit--buffer-name " *Tree inline unstaged test*")
          (treemacs-magit-file-display 'diff-review)
-         (treemacs-magit-min-content-window-width 1000)
+         (treemacs-magit-min-content-window-width 20)
          (source (generate-new-buffer " *Tree key test*"))
          (file (expand-file-name "mixed.el" directory)))
     (unwind-protect
@@ -35,6 +35,7 @@
           (use-local-map (make-sparse-keymap))
           (local-set-key (kbd "C-c g v") #'treemacs-magit)
           (execute-kbd-macro (kbd "C-u C-c g v"))
+          (should (= (length (window-list nil 'nomini)) 2))
           (should (treemacs-magit--unstaged-only-p))
           (should (equal (mapcar #'treemacs-magit-node-name
                                  (treemacs-magit-node-children treemacs-magit--rendered-root))

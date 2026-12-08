@@ -50,7 +50,8 @@ tree in both graphical and terminal Emacs."
 (defcustom treemacs-magit-file-display 'magit
   "Display used when opening a file diff from the tree.
 The `diff-review' backend requires diff-review's full-session API
-and opens native review file buffers with inline changes and comment keys."
+and opens native review file buffers with inline changes and comment keys
+in a single content pane beside the tree."
   :type '(choice (const magit) (const diff-review))
   :group 'treemacs)
 
@@ -115,8 +116,8 @@ alias and therefore cannot be invoked directly by Emacs."
   "Minimum width of each content pane in an automatic three-pane layout.
 
 The value is measured in character columns in both terminal and graphical
-Emacs.  A separate file pane is created only when the space to the right of
-the tree can be divided into two windows at least this wide."
+Emacs.  With the `magit' file display, a separate file pane is created only
+when the space to the right of the tree can fit two windows at least this wide."
   :type 'integer
   :group 'treemacs)
 
@@ -815,7 +816,7 @@ events when the terminal reports them to Emacs."
     (kill-buffer buffer)))
 
 (defun treemacs-magit--leftmost-window ()
-  "Return the leftmost non-minibuffer window."
+  "Return the leftmost non-minibuffer window, favoring selection on ties."
   (car (sort (window-list nil 'nomini)
              (lambda (left right)
                (< (window-left-column left)
@@ -824,20 +825,17 @@ events when the terminal reports them to Emacs."
 (defun treemacs-magit--display-buffer (buffer)
   "Display BUFFER in the left tree pane, creating it when necessary."
   (let ((tree-window (get-buffer-window buffer))
-        (windows (window-list nil 'nomini))
         replaced-buffer)
     (unless tree-window
-      (setq tree-window
-            (if (= (length windows) 1)
-                (let* ((left-window (selected-window))
-                       (width (window-total-width))
-                       (tree-width (max window-min-width
-                                        (floor (* width 0.2)))))
-                  (split-window-right tree-width)
-                  left-window)
-              (let ((left-window (treemacs-magit--leftmost-window)))
-                (setq replaced-buffer (window-buffer left-window))
-                left-window))))
+      (let ((left-window (treemacs-magit--leftmost-window)))
+        (setq tree-window
+              (if (treemacs-magit--windows-to-right left-window)
+                  (progn
+                    (setq replaced-buffer (window-buffer left-window))
+                    left-window)
+                (let* ((width (window-total-width left-window))
+                       (tree-width (max window-min-width (floor (* width 0.2)))))
+                  (split-window left-window (- tree-width) 'left))))))
     (set-window-dedicated-p tree-window nil)
     (set-window-buffer tree-window buffer)
     (when (and replaced-buffer
@@ -849,7 +847,8 @@ events when the terminal reports them to Emacs."
     (set-window-parameter tree-window 'window-side nil)
     (set-window-parameter tree-window 'window-slot nil)
     (treemacs-magit--resize-tree-window tree-window)
-    (treemacs-magit--ensure-wide-layout tree-window)
+    (unless (eq treemacs-magit-file-display 'diff-review)
+      (treemacs-magit--ensure-wide-layout tree-window))
     (select-window tree-window)))
 
 (defun treemacs-magit--visit-file ()

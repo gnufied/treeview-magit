@@ -115,10 +115,11 @@ bindings.
 
 The tree window is dedicated to the Treemacs Magit buffer, so commands that
 display another buffer use a different window instead of replacing the tree.
-The first changed file is selected automatically. On a wide frame its diff is
-shown in the middle window and its contents in the rightmost window. When there
-is not enough width for both content windows, only the diff is shown beside the
-tree. Subsequent diff and file visits reuse those same windows.
+The first changed file is selected automatically. With the default `magit`
+file display on a wide frame, its diff is shown in the middle window and its
+contents in the rightmost window. On narrower frames, the diff uses the single
+content pane beside the tree. Subsequent diff and file visits reuse those same
+windows.
 
 Shift-left-click opens only the clicked file in the window immediately to the
 right of the tree. In a three-column layout, this replaces the middle window's
@@ -253,6 +254,9 @@ readable and editable in the list.
 The tree pane keeps its width when adjacent content windows are closed,
 matching Treemacs.
 
+When a Magit log opens below another window, `C-c g v` opens the tree and
+commit diff side by side in the log's row, preserving the window above.
+
 Terminal and graphical Emacs frames are measured in character columns. A
 third window is created only when each of the two content windows can be at
 least this wide:
@@ -336,6 +340,8 @@ Install diff-review with its `diff-review-open-file` API, then set:
 ```
 
 File diff actions open a native diff-review session beside the existing tree.
+When opened from a single window, Treeview uses two panes even on wide frames,
+with the tree on the left and the inline diff on the right.
 Files show line numbers during the review. When a file leaves the review,
 Treeview turns off any line numbers it enabled for that file.
 The file header starts with clickable **Previous**, **Next**, **Difftastic**,

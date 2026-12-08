@@ -405,6 +405,27 @@
       (when (buffer-live-p ordinary)
         (kill-buffer ordinary)))))
 
+(ert-deftest treemacs-magit-test-display-splits-stacked-windows-side-by-side ()
+  (let ((treemacs-magit--buffer-name " *Treemacs Magit layout test*")
+        (treemacs-magit-file-display 'diff-review))
+    (with-temp-buffer
+      (rename-buffer treemacs-magit--buffer-name)
+      (let ((tree (current-buffer)))
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((above (selected-window))
+                 (content (split-window-below))
+                 (above-edges (window-edges above))
+                 (above-buffer (window-buffer above)))
+            (select-window content)
+            (treemacs-magit--display-buffer tree)
+            (should (eq (window-buffer) tree))
+            (should (eq (treemacs-magit--target-window) content))
+            (should (equal (treemacs-magit--windows-to-right (selected-window))
+                           (list content)))
+            (should (eq (window-buffer above) above-buffer))
+            (should (equal (window-edges above) above-edges))))))))
+
 (defun treemacs-magit-test--shift-click-file (columns)
   "Check modified mouse visits with COLUMNS windows in a disposable repo."
   (let* ((directory (file-name-as-directory (make-temp-file "tm-mouse-" t)))
