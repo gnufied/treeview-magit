@@ -6,6 +6,7 @@
 ;;; Code:
 (require 'treemacs-magit-mode)
 (require 'diff-review)
+(require 'repeat)
 
 (declare-function diff-review-open-file "diff-review"
                   (review-file path root base &optional head comparison))
@@ -25,6 +26,32 @@ Treeview diff-review session is visible in the destination frame."
 (defvar treemacs-magit--review-last-visit nil)
 (defvar treemacs-magit--review-file-only-visit nil)
 (defvar treemacs-magit--review-attaching nil)
+(defvar treemacs-magit--repeat-reviews nil)
+(defvar treemacs-magit--review-enabled-repeat nil)
+
+(defun treemacs-magit--review-release-repeat ()
+  "Give up ownership of Repeat mode after an explicit change."
+  (setq treemacs-magit--review-enabled-repeat nil)
+  (remove-hook 'repeat-mode-hook #'treemacs-magit--review-release-repeat))
+
+(defun treemacs-magit--review-enable-repeat (review)
+  "Enable Repeat mode for the lifetime of REVIEW."
+  (cl-pushnew review treemacs-magit--repeat-reviews)
+  (unless repeat-mode
+    (repeat-mode 1)
+    (setq treemacs-magit--review-enabled-repeat t)
+    (add-hook 'repeat-mode-hook #'treemacs-magit--review-release-repeat)))
+
+(defun treemacs-magit--review-end-repeat ()
+  "Turn off Repeat mode when the last Treeview review that needed it ends."
+  (setq treemacs-magit--repeat-reviews
+        (delq (current-buffer) treemacs-magit--repeat-reviews))
+  (when (and treemacs-magit--review-enabled-repeat
+             (null treemacs-magit--repeat-reviews))
+    (treemacs-magit--review-release-repeat)
+    (repeat-mode -1)))
+
+(advice-add 'diff-review--end :after #'treemacs-magit--review-end-repeat)
 
 (defun treemacs-magit--review-reset-visit-state (&optional tree)
   "Invalidate cached visit state, optionally restricted to TREE."
@@ -1626,6 +1653,7 @@ from `post-command-hook'."
                    (eq (buffer-local-value 'treemacs-magit--review-tree review) tree))
           (with-current-buffer tree
             (setq treemacs-magit--review-session review))
+          (treemacs-magit--review-enable-repeat review)
           (treemacs-magit--review-reset-visit-state tree))
         buffer))))
 

@@ -605,6 +605,12 @@ window immediately beside the tree."
   (treemacs-magit--update-branch-at-point)
   (treemacs-magit--visit-selected-node view-file))
 
+(defun treemacs-magit--branch-comparison (base head branch current tip-to-tip)
+  "Return the range and display label for a branch comparison."
+  (if tip-to-tip
+      (cons (format "%s..%s" base head) (format "%s..%s" branch current))
+    (cons (format "%s...%s" base head) (format "%s vs %s" current branch))))
+
 (defun treemacs-magit--update-branch-at-point ()
   "Rebuild a moved branch comparison and relocate the selected node."
   (let* ((context (cdr (assq (current-buffer) treemacs-magit--contexts)))
@@ -614,19 +620,21 @@ window immediately beside the tree."
              (head (magit-rev-verify "HEAD"))
              (base (magit-rev-verify branch))
              (current (or (magit-get-current-branch)
-                          (and head (substring head 0 (min 8 (length head)))))))
+                          (and head (substring head 0 (min 8 (length head))))))
+             (old-range (plist-get context :range))
+             (tip-to-tip (not (string-search "..." old-range)))
+             (comparison (treemacs-magit--branch-comparison
+                          base head branch current tip-to-tip)))
         (unless (and base head)
           (user-error "Cannot resolve HEAD and %s for this comparison" branch))
-        (unless (and (equal (format "%s...%s" base head) (plist-get context :range))
-                     (equal (format "%s vs %s" current branch)
-                            (plist-get context :range-label)))
+        (unless (and (equal (car comparison) old-range)
+                     (equal (cdr comparison) (plist-get context :range-label)))
           (let* ((button (treemacs-current-button))
                  (old (and button (treemacs-button-get button :node)))
                  (wanted (and old (treemacs-magit-node-path old)))
                  (treemacs-magit--defer-initial-file t))
             (treemacs-magit--display-range
-             default-directory head (format "%s...%s" base head)
-             nil (format "%s vs %s" current branch) branch)
+             default-directory head (car comparison) nil (cdr comparison) branch)
             (let ((pos (point-min)) found)
               (while (and (< pos (point-max)) (not found))
                 (let ((node (get-text-property pos :node)))
@@ -1088,18 +1096,19 @@ request; otherwise RANGE-LABEL describes a branch comparison."
       (message "No changes found"))))
 
 ;;;###autoload
-(defun treemacs-magit-branch (branch)
+(defun treemacs-magit-branch (branch &optional tip-to-tip)
   "Compare the current branch with BRANCH in a Treemacs tree.
 
-Use Git's three-dot range semantics to show changes on the current branch
-since its merge base with BRANCH.  This command does not check out or modify
-either branch."
+By default, show changes on the current branch since its merge base with
+BRANCH.  With a prefix argument, or when TIP-TO-TIP is non-nil, compare the
+two branch tips as in `git diff BRANCH..HEAD'."
   (interactive
    (progn
      (unless (magit-toplevel)
        (user-error "The current buffer is not in a Git repository"))
      (list (magit-read-branch-prefer-other
-            "Compare current branch against"))))
+            "Compare current branch against")
+           current-prefix-arg)))
   (let ((repository (magit-toplevel)))
     (unless repository
       (user-error "The current buffer is not in a Git repository"))
@@ -1112,9 +1121,10 @@ either branch."
         (user-error "Branch does not resolve to a commit: %s" branch))
       (unless head
         (user-error "The current repository has no HEAD commit"))
-      (treemacs-magit--display-range
-       repository head (format "%s...%s" base head)
-       nil (format "%s vs %s" current branch) branch))))
+      (let ((comparison (treemacs-magit--branch-comparison
+                         base head branch current tip-to-tip)))
+        (treemacs-magit--display-range
+         repository head (car comparison) nil (cdr comparison) branch)))))
 
 ;;;###autoload
 (defun treemacs-magit-pr (&optional pull-request)

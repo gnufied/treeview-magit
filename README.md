@@ -79,7 +79,11 @@ Use `C-u M-x treemacs-magit` to show unstaged changes and new untracked files. I
 Opening a tracked file shows its changes relative to the index. Opening an untracked file shows its full contents as an addition. Staged-only and ignored files are omitted.
 Press `RET` on the root to see the repository-wide `magit-diff-unstaged` output for tracked files. Press `s` on a tracked file to stage its remaining changes and remove it from this view.
 
-Run `M-x treemacs-magit-branch` and choose a local or remote branch to compare it with the currently checked-out branch. The command uses Git's three-dot range semantics, showing changes on the current branch since the branches' merge base. It does not check out or modify either branch. Opening a node rechecks HEAD and the selected base branch locally. If either moved, the tree rebuilds and opens the selected path only if it is still listed. Selecting the root shows the complete range diff, and selecting a file shows its range diff.
+Run `M-x treemacs-magit-branch` and choose a local or remote branch to see changes on the current branch since the branches' merge base (`git diff BRANCH...HEAD`).
+
+Use `C-u M-x treemacs-magit-branch` to compare the two committed branch tips (`git diff BRANCH..HEAD`). If you bind `treemacs-magit-branch` to `C-c g h`, use `C-u C-c g h`.
+
+Opening a node rechecks HEAD and the selected branch locally. If either moved, the tree rebuilds using the same comparison and opens the selected path only if it is still listed. Selecting the root shows the complete range diff, and selecting a file shows its range diff.
 
 Run `M-x treemacs-magit-pr` from a Git repository to show the pull request associated with the current branch. GitHub CLI resolves that association from the branch, so another locally stored PR number is unnecessary. If the exact PR head is already checked out, checkout is skipped.
 
@@ -344,6 +348,9 @@ When opened from a single window, Treeview uses two panes even on wide frames,
 with the tree on the left and the inline diff on the right.
 Files show line numbers during the review. When a file leaves the review,
 Treeview turns off any line numbers it enabled for that file.
+Treeview enables Emacs' `repeat-mode` for inline reviews, so after `C-c _ n`
+or `C-c _ p` you can keep pressing `n` or `p`. When you quit the last Treeview
+review with `q`, Treeview turns off Repeat mode if it enabled it.
 The file header starts with clickable **Previous**, **Next**, **Difftastic**,
 and **Hide removed** or **Show removed** buttons. At the end of a file, **Next**
 opens the first hunk of the next file down in Treeview. At the first hunk,
